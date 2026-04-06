@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SSE vs WebSocket Demo</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            color: white;
+            margin-bottom: 40px;
+        }
+
+        header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        header p {
+            font-size: 1.1em;
+            opacity: 0.9;
+        }
+
+        .columns {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .panel {
+            background: white;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .panel-header {
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .panel-header h2 {
+            font-size: 1.5em;
+            margin-bottom: 5px;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 0.85em;
+            font-weight: bold;
+            transition: all 0.3s ease;
+        }
+
+        .status-badge.connected {
+            background: #4ade80;
+            color: white;
+        }
+
+        .status-badge.disconnected {
+            background: #f87171;
+            color: white;
+        }
+
+        .panel-content {
+            padding: 20px;
+        }
+
+        .info {
+            background: #f3f4f6;
+            padding: 12px;
+            border-radius: 4px;
+            margin-bottom: 15px;
+            font-size: 0.9em;
+            line-height: 1.5;
+            border-left: 4px solid #667eea;
+        }
+
+        .messages {
+            background: #f9fafb;
+            border: 1px solid #e5e7eb;
+            border-radius: 4px;
+            height: 300px;
+            overflow-y: auto;
+            padding: 15px;
+            margin-bottom: 15px;
+            display: flex;
+            flex-direction: column-reverse;
+        }
+
+        .message {
+            padding: 10px;
+            margin-bottom: 8px;
+            border-radius: 4px;
+            font-size: 0.9em;
+            line-height: 1.4;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .message.connection {
+            background: #dbeafe;
+            color: #1e40af;
+            border-left: 3px solid #3b82f6;
+        }
+
+        .message.update {
+            background: #dcfce7;
+            color: #166534;
+            border-left: 3px solid #22c55e;
+        }
+
+        .message.error {
+            background: #fee2e2;
+            color: #991b1b;
+            border-left: 3px solid #ef4444;
+        }
+
+        .timestamp {
+            font-size: 0.8em;
+            opacity: 0.7;
+            margin-top: 4px;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        input[type="text"] {
+            flex: 1;
+            padding: 10px;
+            border: 1px solid #d1d5db;
+            border-radius: 4px;
+            font-size: 0.9em;
+        }
+
+        button {
+            padding: 10px 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            padding: 15px;
+            background: #f9fafb;
+            border-radius: 4px;
+            text-align: center;
+        }
+
+        .stat {
+            padding: 10px;
+        }
+
+        .stat-label {
+            font-size: 0.8em;
+            color: #6b7280;
+            margin-bottom: 5px;
+        }
+
+        .stat-value {
+            font-size: 1.5em;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .info-row label {
+            font-weight: bold;
+            color: #374151;
+        }
+
+        .info-row value {
+            color: #667eea;
+        }
+
+        @media (max-width: 768px) {
+            .columns {
+                grid-template-columns: 1fr;
+            }
+
+            header h1 {
+                font-size: 1.8em;
+            }
+
+            .messages {
+                height: 200px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🔄 SSE vs WebSocket Demo</h1>
+            <p>Compare real-time communication methods in the browser</p>
+        </header>
+
+        <div class="columns">
+            <!-- SSE Panel -->
+            <div class="panel">
+                <div class="panel-header">
+                    <div>
+                        <h2>📡 Server-Sent Events (SSE)</h2>
+                        <p style="opacity: 0.9; font-size: 0.9em;">One-directional, HTTP-based</p>
+                    </div>
+                    <span class="status-badge disconnected" id="sseStatus">Disconnected</span>
+                </div>
+                <div class="panel-content">
+                    <div class="info">
+                        <strong>SSE Characteristics:</strong>
+                        <ul style="margin-left: 20px; margin-top: 8px;">
+                            <li>Server → Client only</li>
+                            <li>Uses HTTP protocol</li>
+                            <li>Auto-reconnect built-in</li>
+                            <li>Text-based</li>
+                        </ul>
+                    </div>
+                    <div class="stats">
+                        <div class="stat">
+                            <div class="stat-label">Messages</div>
+                            <div class="stat-value" id="sseCount">0</div>
+                        </div>
+                        <div class="stat">
+                            <div class="stat-label">Status</div>
+                            <div class="stat-value" id="sseTime">--</div>
+                        </div>
+                    </div>
+                    <div class="messages" id="sseMessages"></div>
+                    <button onclick="toggleSSE()" id="sseButton">Connect SSE</button>
+                </div>
+            </div>
+
+            <!-- WebSocket Panel -->
+            <div class="panel">
+                <div class="panel-header">
+                    <div>
+                        <h2>🔌 WebSocket</h2>
+                        <p style="opacity: 0.9; font-size: 0.9em;">Bi-directional, persistent TCP</p>
+                    </div>
+                    <span class="status-badge disconnected" id="wsStatus">Disconnected</span>
+                </div>
+                <div class="panel-content">
+                    <div class="info">
+                        <strong>WebSocket Characteristics:</strong>
+                        <ul style="margin-left: 20px; margin-top: 8px;">
+                            <li>Bi-directional</li>
+                            <li>Persistent TCP connection</li>
+                            <li>Lower latency</li>
+                            <li>Better for real-time apps</li>
+                        </ul>
+                    </div>
+                    <div class="stats">
+                        <div class="stat">
+                            <div class="stat-label">Messages</div>
+                            <div class="stat-value" id="wsCount">0</div>
+                        </div>
+                        <div class="stat">
+                            <div class="stat-label">Clients</div>
+                            <div class="stat-value" id="wsClients">0</div>
+                        </div>
+                    </div>
+                    <div class="messages" id="wsMessages"></div>
+                    <div class="input-group">
+                        <input 
+                            type="text" 
+                            id="wsInput" 
+                            placeholder="Send a message..."
+                            disabled
+                        >
+                        <button onclick="sendWSMessage()" id="wsSendButton" disabled>Send</button>
+                    </div>
+                    <button onclick="toggleWebSocket()" id="wsButton">Connect WebSocket</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Comparison Info -->
+        <div class="panel">
+            <div class="panel-header">
+                <h2>📊 Quick Comparison</h2>
+            </div>
+            <div class="panel-content">
+                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px;">
+                    <div>
+                        <h3 style="color: #667eea; margin-bottom: 10px;">SSE</h3>
+                        <p style="font-size: 0.9em; line-height: 1.6; color: #6b7280;">
+                            ✓ Simple to implement<br>
+                            ✓ HTTP standard<br>
+                            ✓ Automatic reconnect<br>
+                            ✓ One-way only<br>
+                            ✓ Lighter on server
+                        </p>
+                    </div>
+                    <div>
+                        <h3 style="color: #667eea; margin-bottom: 10px;">WebSocket</h3>
+                        <p style="font-size: 0.9em; line-height: 1.6; color: #6b7280;">
+                            ✓ Bi-directional<br>
+                            ✓ Lower latency<br>
+                            ✓ True push<br>
+                            ✓ Binary support<br>
+                            ✓ Better for chat/live
+                        </p>
+                    </div>
+                    <div>
+                        <h3 style="color: #667eea; margin-bottom: 10px;">Use Cases</h3>
+                        <p style="font-size: 0.9em; line-height: 1.6; color: #6b7280;">
+                            <strong>SSE:</strong> Notifications, feeds, metrics<br>
+                            <br>
+                            <strong>WebSocket:</strong> Chat, collaboration, gaming
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ================================================
+        // SSE CLIENT IMPLEMENTATION
+        // ================================================
+
+        let eventSource = null;
+        let sseMessageCount = 0;
+
+        function toggleSSE() {
+            if (eventSource) {
+                eventSource.close();
+                eventSource = null;
+                updateSSEStatus(false);
+                document.getElementById('sseButton').textContent = 'Connect SSE';
+            } else {
+                connectSSE();
+            }
+        }
+
+        function connectSSE() {
+            try {
+                eventSource = new EventSource('/sse');
+                
+                // Handle incoming messages
+                eventSource.onmessage = (event) => {
+                    try {
+                        const data = JSON.parse(event.data);
+                        addSSEMessage(data);
+                        sseMessageCount++;
+                        document.getElementById('sseCount').textContent = sseMessageCount;
+                        document.getElementById('sseTime').textContent = 'connected';
+                    } catch (error) {
+                        console.error('Error parsing SSE message:', error);
+                    }
+                };
+
+                // Handle errors
+                eventSource.addEventListener('error', (error) => {
+                    if (eventSource.readyState === EventSource.CLOSED) {
+                        updateSSEStatus(false);
+                        addSSEMessage({ type: 'error', message: 'SSE Connection closed' });
+                    }
+                });
+
+                updateSSEStatus(true);
+                addSSEMessage({ type: 'connection', message: 'Connected to SSE stream' });
+                document.getElementById('sseButton').textContent = 'Disconnect SSE';
+            } catch (error) {
+                addSSEMessage({ type: 'error', message: 'Failed to connect: ' + error.message });
+                console.error('SSE Error:', error);
+            }
+        }
+
+        function addSSEMessage(data) {
+            const messagesDiv = document.getElementById('sseMessages');
+            const messageEl = document.createElement('div');
+            messageEl.className = `message ${data.type || 'update'}`;
+            
+            let content = '';
+            if (data.message) content += `<strong>${data.message}</strong><br>`;
+            if (data.data) content += `Data: <strong>${data.data}</strong><br>`;
+            content += `<div class="timestamp">${new Date(data.timestamp).toLocaleTimeString()}</div>`;
+            
+            messageEl.innerHTML = content;
+            messagesDiv.insertBefore(messageEl, messagesDiv.firstChild);
+
+            // Keep only last 50 messages
+            while (messagesDiv.children.length > 50) {
+                messagesDiv.removeChild(messagesDiv.lastChild);
+            }
+        }
+
+        function updateSSEStatus(connected) {
+            const statusEl = document.getElementById('sseStatus');
+            if (connected) {
+                statusEl.className = 'status-badge connected';
+                statusEl.textContent = 'Connected';
+            } else {
+                statusEl.className = 'status-badge disconnected';
+                statusEl.textContent = 'Disconnected';
+            }
+        }
+
+        // ================================================
+        // WEBSOCKET CLIENT IMPLEMENTATION
+        // ================================================
+
+        let ws = null;
+        let wsMessageCount = 0;
+
+        function toggleWebSocket() {
+            if (ws) {
+                ws.close();
+                ws = null;
+                updateWSStatus(false);
+                document.getElementById('wsButton').textContent = 'Connect WebSocket';
+                document.getElementById('wsInput').disabled = true;
+                document.getElementById('wsSendButton').disabled = true;
+            } else {
+                connectWebSocket();
+            }
+        }
+
+        function connectWebSocket() {
+            try {
+                const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+                ws = new WebSocket(`${protocol}//${window.location.host}`);
+
+                ws.onopen = () => {
+                    updateWSStatus(true);
+                    addWSMessage({ type: 'connection', message: 'Connected to WebSocket', timestamp: new Date().toISOString() });
+                    document.getElementById('wsButton').textContent = 'Disconnect WebSocket';
+                    document.getElementById('wsInput').disabled = false;
+                    document.getElementById('wsSendButton').disabled = false;
+                };
+
+                ws.onmessage = (event) => {
+                    try {
+                        const data = JSON.parse(event.data);
+                        addWSMessage(data);
+                        wsMessageCount++;
+                        document.getElementById('wsCount').textContent = wsMessageCount;
+                        if (data.connectedClients !== undefined) {
+                            document.getElementById('wsClients').textContent = data.connectedClients;
+                        }
+                    } catch (error) {
+                        console.error('Error parsing WebSocket message:', error);
+                    }
+                };
+
+                ws.onerror = (error) => {
+                    addWSMessage({ type: 'error', message: 'WebSocket error occurred', timestamp: new Date().toISOString() });
+                    console.error('WebSocket Error:', error);
+                };
+
+                ws.onclose = () => {
+                    updateWSStatus(false);
+                    addWSMessage({ type: 'error', message: 'WebSocket disconnected', timestamp: new Date().toISOString() });
+                    document.getElementById('wsButton').textContent = 'Connect WebSocket';
+                    document.getElementById('wsInput').disabled = true;
+                    document.getElementById('wsSendButton').disabled = true;
+                };
+            } catch (error) {
+                addWSMessage({ type: 'error', message: 'Failed to connect: ' + error.message, timestamp: new Date().toISOString() });
+                console.error('WebSocket Error:', error);
+            }
+        }
+
+        function sendWSMessage() {
+            const input = document.getElementById('wsInput');
+            const message = input.value.trim();
+
+            if (message && ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ message }));
+                input.value = '';
+                input.focus();
+            }
+        }
+
+        function addWSMessage(data) {
+            const messagesDiv = document.getElementById('wsMessages');
+            const messageEl = document.createElement('div');
+            messageEl.className = `message ${data.type || 'update'}`;
+
+            let content = '';
+            if (data.message) content += `<strong>${data.message}</strong><br>`;
+            if (data.data) content += `Data: <strong>${data.data}</strong><br>`;
+            if (data.remainingClients !== undefined) content += `Remaining clients: <strong>${data.remainingClients}</strong><br>`;
+            content += `<div class="timestamp">${new Date(data.timestamp).toLocaleTimeString()}</div>`;
+
+            messageEl.innerHTML = content;
+            messagesDiv.insertBefore(messageEl, messagesDiv.firstChild);
+
+            // Keep only last 50 messages
+            while (messagesDiv.children.length > 50) {
+                messagesDiv.removeChild(messagesDiv.lastChild);
+            }
+        }
+
+        function updateWSStatus(connected) {
+            const statusEl = document.getElementById('wsStatus');
+            if (connected) {
+                statusEl.className = 'status-badge connected';
+                statusEl.textContent = 'Connected';
+            } else {
+                statusEl.className = 'status-badge disconnected';
+                statusEl.textContent = 'Disconnected';
+            }
+        }
+
+        // Allow sending WebSocket message with Enter key
+        document.addEventListener('DOMContentLoaded', () => {
+            const wsInput = document.getElementById('wsInput');
+            wsInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    sendWSMessage();
+                }
+            });
+        });
+
+        // Cleanup on page unload
+        window.addEventListener('beforeunload', () => {
+            if (eventSource) eventSource.close();
+            if (ws) ws.close();
+        });
+    </script>
+</body>
+</html>

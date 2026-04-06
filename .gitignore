@@ -1,0 +1,14 @@
+node_modules/
+npm-debug.log
+package-lock.json
+.DS_Store
+*.swp
+*.swo
+*~
+.env
+.env.local
+.vscode/
+.idea/
+dist/
+build/
+*.log
